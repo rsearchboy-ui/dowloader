@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
-app = FastAPI(title="Universal Video Downloader Vercel API", version="10.2.0")
+app = FastAPI(title="Universal Video Downloader Vercel API", version="10.3.1")
 # Vercel Functions have a 4.5 MB request/response payload ceiling.
 # Keep a margin below that platform ceiling. This serverless route is
 # suitable only for small files; larger media needs another delivery path.
@@ -43,7 +43,7 @@ def health():
         ytdlp = getattr(yt_dlp.version, "__version__", "unknown")
     except Exception:
         ytdlp = "not installed"
-    return {"ok": True, "edition": "Vercel Hobby", "yt_dlp": ytdlp,  "max_file_mb": MAX_FILE_BYTES // (1024 * 1024),
+    return {"ok": True, "app_version": "10.3.1", "edition": "Vercel Hobby", "yt_dlp": ytdlp,  "max_file_mb": MAX_FILE_BYTES // (1024 * 1024),
             "max_function_seconds": MAX_FUNCTION_SECONDS,
             "response_payload_limit_mb": 4.5,
             "queue_mode": "one URL per function invocation, sequential in browser",
