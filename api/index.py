@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
-app = FastAPI(title="Universal Video Downloader Vercel API", version="9.1.0")
+app = FastAPI(title="Universal Video Downloader Vercel API", version="10.2.0")
 # Vercel Functions have a 4.5 MB request/response payload ceiling.
 # Keep a margin below that platform ceiling. This serverless route is
 # suitable only for small files; larger media needs another delivery path.
