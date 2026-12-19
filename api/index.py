@@ -35,6 +35,7 @@ def validate_public_url(url: str) -> str:
     return url
 
 
+@app.get("/health")
 @app.get("/api/health")
 def health():
     try:
@@ -49,6 +50,7 @@ def health():
             "tiktok_downloads": False}
 
 
+@app.get("/inspect")
 @app.get("/api/inspect")
 def inspect(url: str = Query(..., min_length=8, max_length=4096)):
     validate_public_url(url)
@@ -67,6 +69,7 @@ def inspect(url: str = Query(..., min_length=8, max_length=4096)):
         return JSONResponse({"ok": False, "error": str(exc)[:900]}, status_code=422)
 
 
+@app.get("/download")
 @app.get("/api/download")
 def download(url: str = Query(..., min_length=8, max_length=4096)):
     validate_public_url(url)
