@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let stopQueue=false,viewerList=[],viewerIndex=0,activeController=null;
+let stopQueue=false,activeController=null;
 const REQUEST_TIMEOUT_MS=285000; // Leave a small margin before Vercel's 300s function ceiling.
 function tab(name){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===name));
@@ -95,28 +95,6 @@ $('clear').onclick=()=>{
   $('queue').innerHTML='<div class="empty">Your download queue will appear here.</div>';
   $('queueCount').textContent='0 URLs';$('queueState').textContent='Ready';$('progress').style.width='0';
 };
-function isTikTok(url){try{return new URL(url).hostname.toLowerCase().endsWith('tiktok.com')}catch{return false}}
-function renderViewer(){
-  const url=viewerList[viewerIndex];
-  $('viewerPosition').textContent=viewerList.length?`${viewerIndex+1} / ${viewerList.length}`:'0 / 0';
-  $('viewerFrame').innerHTML='';
-  if(!url){$('viewerFrame').innerHTML='<div class="empty">No URL selected.</div>';return;}
-  if(isTikTok(url)){
-    const id=(url.match(/\/video\/(\d+)/)||[])[1];
-    if(!id){$('viewerFrame').innerHTML='<div class="empty">Could not identify a TikTok video ID. Use a full public video URL.</div>';return;}
-    const f=document.createElement('iframe');f.src='https://www.tiktok.com/embed/v2/'+id;
-    f.allow='encrypted-media; fullscreen; picture-in-picture';f.allowFullscreen=true;
-    $('viewerFrame').append(f);
-    $('viewerMessage').textContent='Official TikTok embed loaded in your browser. Regional availability, creator settings or browser restrictions may prevent playback.';
-  }else{
-    const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';
-    a.textContent='Open source URL in a new tab';a.style.color='var(--blue)';$('viewerFrame').append(a);
-    $('viewerMessage').textContent='This viewer currently embeds TikTok public posts only. Other source URLs open in a separate tab.';
-  }
-}
-$('loadViewer').onclick=()=>{viewerList=urls($('viewerUrls').value);viewerIndex=0;renderViewer();};
-$('prevViewer').onclick=()=>{if(viewerList.length){viewerIndex=(viewerIndex-1+viewerList.length)%viewerList.length;renderViewer();}};
-$('nextViewer').onclick=()=>{if(viewerList.length){viewerIndex=(viewerIndex+1)%viewerList.length;renderViewer();}};
 $('runDiag').onclick=async()=>{
   try{
     const r=await fetch('/api/health'),j=await r.json();
@@ -125,9 +103,31 @@ $('runDiag').onclick=async()=>{
       'The browser aborts an item after 285 seconds and continues to the next URL.',
       'Vercel Hobby function maximum is configured for 300 seconds when Fluid Compute is enabled.',
       'Vercel function request/response payload ceiling is 4.5 MB; this build caps media at 4 MB.',
-      'TikTok server-side downloads remain disabled; the viewer uses the official client-side embed.',
+      'TikTok server-side downloads remain disabled. The V10 Chrome extension collects only visible video-card links from pages the user opens.',
       'Temporary output is deleted after the response finishes.'
     ]},null,2);
   }catch(e){$('diagResult').textContent=e.message;}
 };
 health();
+
+// Visible TikTok link collector dashboard. It imports only records supplied by the companion extension.
+let collectorItems=[];
+const safeText=v=>String(v??'');
+function renderCollector(){
+  $('collectorCount').textContent=`${collectorItems.length} collected links`;
+  $('collectorUrls').value=collectorItems.map(x=>x.url).join('\n');
+  const host=$('collectorRows');host.replaceChildren();
+  if(!collectorItems.length){host.innerHTML='<div class="empty">No collected links yet.</div>';return;}
+  collectorItems.forEach((item,i)=>{const el=document.createElement('div');el.className='item';const n=document.createElement('span');n.className='num';n.textContent=i+1;const body=document.createElement('div');const a=document.createElement('a');a.href=item.url;a.target='_blank';a.rel='noopener';a.textContent=item.url;a.style.color='var(--blue)';const small=document.createElement('small');small.textContent=`Views: ${item.views==null?'not visible':Number(item.views).toLocaleString()} · ${item.sourcePage?'source page recorded':'manual import'}`;body.append(a,small);el.append(n,body);host.append(el);});
+}
+$('importCollector').onclick=()=>$('collectorFile').click();
+$('collectorFile').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw new Error('Expected a JSON array exported by the extension.');const map=new Map(collectorItems.map(x=>[x.url,x]));for(const x of data){if(typeof x.url==='string'&&/^https:\/\/(www\.)?tiktok\.com\/@[^/]+\/video\/\d+/.test(x.url))map.set(x.url,{url:x.url,views:Number.isFinite(Number(x.views))?Number(x.views):null,seenAt:x.seenAt||Date.now(),sourcePage:x.sourcePage||''});}collectorItems=[...map.values()];$('collectorStatus').textContent=`Imported ${data.length} records`;renderCollector();}catch(err){$('collectorStatus').textContent=err.message;}e.target.value='';};
+$('sortPopular').onclick=()=>{collectorItems.sort((a,b)=>(b.views??-1)-(a.views??-1));$('collectorStatus').textContent='Sorted by visible view counts';renderCollector();};
+$('sortRecent').onclick=()=>{collectorItems.sort((a,b)=>(b.seenAt||0)-(a.seenAt||0));$('collectorStatus').textContent='Sorted by collection time';renderCollector();};
+$('collectorUrls').onchange=()=>{const urls=urlsFromText($('collectorUrls').value);collectorItems=urls.map(url=>({url,views:null,seenAt:Date.now()}));renderCollector();};
+function urlsFromText(v){return [...new Set(v.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\/(www\.)?tiktok\.com\/@[^/]+\/video\/\d+/i.test(x)))];}
+$('copyCollector').onclick=async()=>{await navigator.clipboard.writeText(collectorItems.map(x=>x.url).join('\n'));$('collectorStatus').textContent=`Copied ${collectorItems.length} URLs`;};
+$('dedupeCollector').onclick=()=>{collectorItems=[...new Map(collectorItems.map(x=>[x.url,x])).values()];$('collectorStatus').textContent='Duplicates removed';renderCollector();};
+$('clearCollector').onclick=()=>{collectorItems=[];$('collectorStatus').textContent='Cleared';renderCollector();};
+$('exportCollector').onclick=()=>{const rows=[['url','views','seen_at','source_page'],...collectorItems.map(x=>[x.url,x.views??'',x.seenAt?new Date(x.seenAt).toISOString():'',x.sourcePage||''])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.href=u;a.download='tiktok-visible-video-links.csv';a.click();URL.revokeObjectURL(u);};
+renderCollector();
